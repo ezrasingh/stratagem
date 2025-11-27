@@ -115,7 +115,7 @@ mod test {
     fn can_undo() {
         let mut state: State = State(0);
 
-        let mut cmds = (Translate(5), Translate(10), Scale::from(0));
+        let mut cmds = (Translate(5), Translate(10));
 
         assert_eq!(state.value(), 0);
 
@@ -125,10 +125,12 @@ mod test {
         state.execute(cmds.1);
         assert_eq!(state.value(), 15);
 
-        state.execute(cmds.2);
+        let mut scale = Scale(0, Some(state.value()));
+
+        state.execute(scale);
         assert_eq!(state.value(), 0);
 
-        cmds.2.undo(&mut state);
+        scale.undo(&mut state);
         assert_eq!(state.value(), 15);
 
         cmds.1.undo(&mut state);
