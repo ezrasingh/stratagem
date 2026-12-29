@@ -132,7 +132,7 @@ assert_eq!(state.value(), 5);
 state.execute(cmd.1);
 assert_eq!(state.value(), 0);
 
-cmd1.undo(&mut state);
+cmd.1.undo(&mut state);
 assert_eq!(state.value(), 5);
 ```
 
