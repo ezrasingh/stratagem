@@ -1,16 +1,16 @@
 use stratagem::*;
 
-// The state structure, containing a single value
+// The state structure, containing a single value.
 #[derive(Default, Commander)]
 struct State(i32);
 
 impl State {
-    pub fn value(&self) -> &i32 {
-        &self.0
+    pub fn value(&self) -> i32 {
+        self.0
     }
 }
 
-// Define a command to translate (add) a value to the state
+// Define a command to translate (add) a value to the state.
 #[derive(Clone, Copy)]
 struct Translate(i32);
 
@@ -25,10 +25,12 @@ impl Command<State> for Translate {
 }
 
 fn main() {
-    // Create a time machine that tracks the state and its history
     let mut machine: State = State::default();
     let mut cmd = Translate(10);
-    // Execute commands
-    machine.execute(cmd); // Adds 10 to the state
+
+    machine.execute(cmd);
+    assert_eq!(machine.value(), 10);
+
     cmd.undo(&mut machine);
+    assert_eq!(machine.value(), 0);
 }
