@@ -107,7 +107,7 @@ impl Command<SmartLight> for SetBrightness {
     }
 }
 
-/// Sets the color temperature in Kelvin.
+/// Sets the light's color temperature in Kelvin.
 struct SetColorTemperature(Control<u16>);
 
 impl SetColorTemperature {
@@ -134,34 +134,41 @@ mod test {
     fn demonstration() {
         let mut light = SmartLight::default();
 
-        let mut turn_off = TurnOff::new();
-
         let mut turn_on = TurnOn::new();
-        turn_on.execute(&mut light);
-
         let mut brightness = SetBrightness::new(75);
-        brightness.execute(&mut light);
-
         let mut temperature = SetColorTemperature::new(4000);
+
+        // Execute commands
+        turn_on.execute(&mut light);
+        brightness.execute(&mut light);
         temperature.execute(&mut light);
 
+        // Verify updated state
         assert!(light.is_enabled());
         assert_eq!(light.brightness(), 75);
         assert_eq!(light.color_temperature(), 4000);
 
+        // Undo commands in reverse order
         temperature.undo(&mut light);
+        brightness.undo(&mut light);
+        turn_on.undo(&mut light);
+
+        // Verify original state was restored
+        assert!(!light.is_enabled());
+        assert_eq!(light.brightness(), 0);
         assert_eq!(light.color_temperature(), 0);
 
-        brightness.undo(&mut light);
-        assert_eq!(light.brightness(), 0);
-
-        turn_on.undo(&mut light);
-        assert!(!light.is_enabled());
-
+        // Verify commands restore non-default previous values
+        turn_on.execute(&mut light);
+        let mut turn_off = TurnOff::new();
         turn_off.execute(&mut light);
+
         assert!(!light.is_enabled());
 
         turn_off.undo(&mut light);
+        assert!(light.is_enabled());
+
+        turn_on.undo(&mut light);
         assert!(!light.is_enabled());
     }
 }
