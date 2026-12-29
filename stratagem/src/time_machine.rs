@@ -38,7 +38,7 @@ where
     /// This allows users to inspect the list of commands that have been executed so far.
     /// The history is stored as a vector of boxed commands (`Box<dyn Command<T>>`).
     pub fn history(&self) -> &History<T> {
-        self.history.as_ref() // Returns a reference to the history vector.
+        self.history.as_ref()
     }
 }
 
@@ -59,7 +59,7 @@ where
     fn from(machine: T) -> Self {
         Self {
             machine,
-            history: Vec::default(), // Initializes an empty history.
+            history: Vec::default(),
         }
     }
 }
@@ -78,7 +78,7 @@ where
     fn default() -> Self {
         Self {
             machine: T::default(),
-            history: Vec::default(), // Initializes an empty history.
+            history: Vec::default(),
         }
     }
 }
