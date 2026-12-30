@@ -25,21 +25,11 @@ where
     /// The machine or context that the time machine operates on.
     pub machine: T,
 
+    /// Keeps track of current position in the history
+    cursor: usize,
+
     /// The history of commands that have been executed, stored for potential undo actions.
     history: History<T>,
-}
-
-impl<T> TimeMachine<T>
-where
-    T: Sized + Commander, // T must implement Commander to be used in TimeMachine.
-{
-    /// Returns a reference to the history of commands executed in the time machine.
-    ///
-    /// This allows users to inspect the list of commands that have been executed so far.
-    /// The history is stored as a vector of boxed commands (`Box<dyn Command<T>>`).
-    pub fn history(&self) -> &History<T> {
-        self.history.as_ref()
-    }
 }
 
 impl<T> From<T> for TimeMachine<T>
@@ -59,6 +49,7 @@ where
     fn from(machine: T) -> Self {
         Self {
             machine,
+            cursor: 0,
             history: Vec::default(),
         }
     }
@@ -77,8 +68,42 @@ where
     /// - A `TimeMachine` that wraps the default context and initializes an empty history.
     fn default() -> Self {
         Self {
+            cursor: 0,
             machine: T::default(),
             history: Vec::default(),
+        }
+    }
+}
+
+impl<T> TimeMachine<T>
+where
+    T: Sized + Commander, // T must implement Commander to be used in TimeMachine.
+{
+    /// Returns a reference to the history of commands executed in the time machine.
+    pub fn history(&self) -> &History<T> {
+        &self.history
+    }
+
+    /// Returns the current position in history.
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    /// Returns whether an undo is available.
+    pub fn can_undo(&self) -> bool {
+        self.cursor > 0
+    }
+
+    /// Returns whether a redo is available.
+    pub fn can_redo(&self) -> bool {
+        self.cursor < self.history.len()
+    }
+
+    /// Reapplies the next undone command in history.
+    pub fn redo(&mut self) {
+        if self.can_redo() {
+            self.history[self.cursor].execute(&mut self.machine);
+            self.cursor += 1;
         }
     }
 }
@@ -97,19 +122,19 @@ where
     ///
     /// The command is wrapped in a `Box` and stored in the history to keep track of it.
     fn execute(&mut self, mut cmd: impl Command<T> + 'static) {
-        cmd.execute(&mut self.machine); // Executes the command on the `machine`.
-        self.history.push(Box::new(cmd)); // Adds the executed command to history.
+        cmd.execute(&mut self.machine); // Executes the command on the `machine`
+        self.history.truncate(self.cursor); // Discard any commands beyond the current position
+        self.history.push(Box::new(cmd)); // Adds the executed command to history
+        self.cursor = self.history.len(); // Set cursor to latest command
     }
 
     /// Undoes the most recently executed command.
     ///
-    /// This method pops the last command from the history stack and calls its `undo` method to revert
-    /// the changes made by that command on the `machine`.
-    ///
-    /// If there are no commands in the history, this method does nothing.
+    /// The command remains in history and can be reapplied using `redo`.
     fn undo(&mut self) {
-        if let Some(mut cmd) = self.history.pop() {
-            cmd.undo(&mut self.machine); // Reverts the most recent command's effect on the `machine`.
+        if self.can_undo() {
+            self.history[self.cursor - 1].undo(&mut self.machine);
+            self.cursor -= 1;
         }
     }
 }
@@ -149,7 +174,7 @@ mod test {
 
     impl Command<State> for Scale {
         fn execute(&mut self, ctx: &mut State) {
-            self.1.replace(ctx.value());
+            self.1 = Some(ctx.value());
             ctx.0 = ctx.value().saturating_mul(self.0);
         }
 
@@ -186,6 +211,143 @@ mod test {
         state.undo();
         state.undo();
         assert_eq!(state.machine.value(), 0);
-        assert_eq!(state.history().len(), 0);
+        assert_eq!(state.history().len(), 3);
+    }
+
+    #[test]
+    fn can_redo() {
+        let mut state = TimeMachine::<State>::default();
+
+        assert_eq!(state.cursor(), 0);
+        assert!(!state.can_undo());
+        assert!(!state.can_redo());
+
+        // Execute two commands
+        state.execute(Translate(5));
+        state.execute(Translate(10));
+
+        assert_eq!(state.machine.value(), 15);
+        assert_eq!(state.cursor(), 2);
+        assert!(state.can_undo());
+        assert!(!state.can_redo());
+
+        // Undo both commands
+        state.undo();
+
+        assert_eq!(state.machine.value(), 5);
+        assert_eq!(state.cursor(), 1);
+        assert!(state.can_redo());
+
+        state.undo();
+
+        assert_eq!(state.machine.value(), 0);
+        assert_eq!(state.cursor(), 0);
+        assert!(!state.can_undo());
+        assert!(state.can_redo());
+
+        // Redo both commands
+        state.redo();
+
+        assert_eq!(state.machine.value(), 5);
+        assert_eq!(state.cursor(), 1);
+
+        state.redo();
+
+        assert_eq!(state.machine.value(), 15);
+        assert_eq!(state.cursor(), 2);
+        assert!(!state.can_redo());
+
+        // Redo should do nothing at the end of history
+        state.redo();
+
+        assert_eq!(state.machine.value(), 15);
+        assert_eq!(state.cursor(), 2);
+    }
+
+    #[test]
+    fn can_redo_stateful_command() {
+        let mut state = TimeMachine::<State>::default();
+
+        state.execute(Translate(10));
+        state.execute(Scale::from(2));
+
+        assert_eq!(state.machine.value(), 20);
+
+        state.undo();
+        assert_eq!(state.machine.value(), 10);
+
+        state.redo();
+        assert_eq!(state.machine.value(), 20);
+
+        state.undo();
+        assert_eq!(state.machine.value(), 10);
+    }
+
+    #[test]
+    fn executing_after_undo_discards_redo_history() {
+        let mut state = TimeMachine::<State>::default();
+
+        state.execute(Translate(5));
+        state.execute(Translate(10));
+
+        assert_eq!(state.machine.value(), 15);
+
+        state.undo();
+        assert_eq!(state.machine.value(), 5);
+
+        // New command replaces the undone command
+        state.execute(Translate(20));
+
+        assert_eq!(state.machine.value(), 25);
+        assert_eq!(state.history().len(), 2);
+
+        // The old command should no longer be redoable
+        state.redo();
+
+        assert_eq!(state.machine.value(), 25);
+    }
+
+    #[test]
+    fn executing_after_multiple_undos_discards_redo_history() {
+        let mut state = TimeMachine::<State>::default();
+
+        state.execute(Translate(5));
+        state.execute(Translate(10));
+        state.execute(Translate(20));
+
+        assert_eq!(state.machine.value(), 35);
+
+        state.undo();
+        state.undo();
+
+        assert_eq!(state.machine.value(), 5);
+
+        state.execute(Translate(100));
+
+        assert_eq!(state.machine.value(), 105);
+        assert_eq!(state.cursor(), 2);
+        assert_eq!(state.history().len(), 2);
+        assert!(!state.can_redo());
+    }
+
+    #[test]
+    fn executing_after_redo_preserves_history() {
+        let mut state = TimeMachine::<State>::default();
+
+        state.execute(Translate(5));
+        state.execute(Translate(10));
+
+        state.undo();
+        state.redo();
+
+        assert_eq!(state.machine.value(), 15);
+        assert_eq!(state.cursor(), 2);
+
+        state.execute(Translate(20));
+
+        assert_eq!(state.machine.value(), 35);
+        assert_eq!(state.history().len(), 3);
+        assert_eq!(state.cursor(), 3);
+        assert!(!state.can_redo());
     }
 }
