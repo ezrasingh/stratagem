@@ -2,12 +2,11 @@ use crate::Command;
 
 /// Implements `Command` for tuples containing multiple commands.
 ///
-/// Commands are executed in tuple order and undone in reverse order.
-/// This ensures that each command is reverted before the commands
-/// that preceded it.
+/// Commands are executed in tuple order and undone in reverse order,
+/// ensuring that each command is undone before its dependencies.
 ///
-/// Rust does not support variadic generics, so implementations are
-/// generated for a finite number of tuple arities.
+/// Since Rust does not support variadic generics, implementations
+/// are generated for a finite number of tuple arities.
 macro_rules! impl_command_for_tuple {
     (
         ($($C:ident:$idx:tt),+);
@@ -34,7 +33,6 @@ macro_rules! impl_command_for_tuple {
     };
 }
 
-// see, https://docs.rs/variadics/latest/variadics/
 // generate implementations for tuples of 2 through 12 commands
 impl_command_for_tuple!((A:0, B:1); (1, 0));
 
@@ -135,7 +133,7 @@ mod test {
     }
 
     #[test]
-    fn can_execute_twelve_commands() {
+    fn can_execute_and_undo_twelve_commands() {
         let mut state = State::default();
 
         let mut command = (
@@ -165,6 +163,25 @@ mod test {
         let mut state = State::default();
 
         let mut command = (Add::new(5), (Multiply::new(2), Add::new(10)));
+
+        command.execute(&mut state);
+        assert_eq!(state.0, 20);
+
+        command.undo(&mut state);
+        assert_eq!(state.0, 0);
+    }
+
+    #[test]
+    fn can_reexecute_composite_command() {
+        let mut state = State::default();
+
+        let mut command = (Add::new(5), Multiply::new(2), Add::new(10));
+
+        command.execute(&mut state);
+        assert_eq!(state.0, 20);
+
+        command.undo(&mut state);
+        assert_eq!(state.0, 0);
 
         command.execute(&mut state);
         assert_eq!(state.0, 20);
