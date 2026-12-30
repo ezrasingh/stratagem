@@ -81,7 +81,7 @@ where
 {
     /// Returns a reference to the history of commands executed in the time machine.
     pub fn history(&self) -> &History<T> {
-        self.history.as_ref()
+        &self.history
     }
 
     /// Returns the current position in history.
@@ -177,7 +177,7 @@ mod test {
 
     impl Command<State> for Scale {
         fn execute(&mut self, ctx: &mut State) {
-            self.1.replace(ctx.value());
+            self.1 = Some(ctx.value());
             ctx.0 = ctx.value().saturating_mul(self.0);
         }
 
@@ -308,5 +308,28 @@ mod test {
         state.redo();
 
         assert_eq!(state.machine.value(), 25);
+    }
+
+    #[test]
+    fn executing_after_multiple_undos_discards_redo_history() {
+        let mut state = TimeMachine::<State>::default();
+
+        state.execute(Translate(5));
+        state.execute(Translate(10));
+        state.execute(Translate(20));
+
+        assert_eq!(state.machine.value(), 35);
+
+        state.undo();
+        state.undo();
+
+        assert_eq!(state.machine.value(), 5);
+
+        state.execute(Translate(100));
+
+        assert_eq!(state.machine.value(), 105);
+        assert_eq!(state.cursor(), 2);
+        assert_eq!(state.history().len(), 2);
+        assert!(!state.can_redo());
     }
 }
