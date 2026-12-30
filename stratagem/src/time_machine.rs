@@ -130,10 +130,7 @@ where
 
     /// Undoes the most recently executed command.
     ///
-    /// This method pops the last command from the history stack and calls its `undo` method to revert
-    /// the changes made by that command on the `machine`.
-    ///
-    /// If there are no commands in the history, this method does nothing.
+    /// The command remains in history and can be reapplied using `redo`.
     fn undo(&mut self) {
         if self.can_undo() {
             self.history[self.cursor - 1].undo(&mut self.machine);
@@ -330,6 +327,27 @@ mod test {
         assert_eq!(state.machine.value(), 105);
         assert_eq!(state.cursor(), 2);
         assert_eq!(state.history().len(), 2);
+        assert!(!state.can_redo());
+    }
+
+    #[test]
+    fn executing_after_redo_preserves_history() {
+        let mut state = TimeMachine::<State>::default();
+
+        state.execute(Translate(5));
+        state.execute(Translate(10));
+
+        state.undo();
+        state.redo();
+
+        assert_eq!(state.machine.value(), 15);
+        assert_eq!(state.cursor(), 2);
+
+        state.execute(Translate(20));
+
+        assert_eq!(state.machine.value(), 35);
+        assert_eq!(state.history().len(), 3);
+        assert_eq!(state.cursor(), 3);
         assert!(!state.can_redo());
     }
 }
