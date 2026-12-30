@@ -1,4 +1,6 @@
 #![no_std]
+mod tuple;
+
 pub use stratagem_macros::*;
 
 #[cfg(feature = "time-machine")]
@@ -6,8 +8,6 @@ extern crate alloc;
 
 #[cfg(feature = "time-machine")]
 pub mod time_machine;
-
-pub mod tuple;
 
 /// A trait that represents a command that can be applied to a context.
 ///
