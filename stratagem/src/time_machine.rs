@@ -27,6 +27,9 @@ where
 
     /// The history of commands that have been executed, stored for potential undo actions.
     history: History<T>,
+
+    /// Keeps track of current position in the history
+    cursor: usize,
 }
 
 impl<T> TimeMachine<T>
@@ -59,6 +62,7 @@ where
     fn from(machine: T) -> Self {
         Self {
             machine,
+            cursor: 0,
             history: Vec::default(),
         }
     }
@@ -77,6 +81,7 @@ where
     /// - A `TimeMachine` that wraps the default context and initializes an empty history.
     fn default() -> Self {
         Self {
+            cursor: 0,
             machine: T::default(),
             history: Vec::default(),
         }
@@ -98,6 +103,9 @@ where
     /// The command is wrapped in a `Box` and stored in the history to keep track of it.
     fn execute(&mut self, mut cmd: impl Command<T> + 'static) {
         cmd.execute(&mut self.machine); // Executes the command on the `machine`.
+
+        self.cursor += 1;
+
         self.history.push(Box::new(cmd)); // Adds the executed command to history.
     }
 
@@ -108,8 +116,28 @@ where
     ///
     /// If there are no commands in the history, this method does nothing.
     fn undo(&mut self) {
-        if let Some(mut cmd) = self.history.pop() {
+        if !self.history.is_empty() && self.cursor != 0 {
+            let cmd = &mut self.history[self.cursor - 1];
+
             cmd.undo(&mut self.machine); // Reverts the most recent command's effect on the `machine`.
+
+            self.cursor -= 1;
+        }
+    }
+}
+
+impl<T> TimeMachine<T>
+where
+    T: Sized + Commander, // T must implement Commander to be used as the context.
+{
+    pub fn redo(&mut self) {
+        if self.cursor < self.history.len() {
+            // cursor should always be behind history
+            let cmd = &mut self.history[self.cursor];
+
+            cmd.execute(&mut self.machine);
+
+            self.cursor += 1;
         }
     }
 }
@@ -161,6 +189,28 @@ mod test {
     }
 
     #[test]
+    fn can_redo() {
+        let mut state = TimeMachine::<State>::default();
+        assert_eq!(state.machine.value(), State::default().value());
+
+        // [0] -> [5]
+        state.execute(Translate(5));
+        assert_eq!(state.machine.value(), 5);
+
+        // [0] -> [5] -> [15]
+        state.execute(Translate(10));
+        assert_eq!(state.machine.value(), 15);
+
+        // [0] -> [*5] -- [15]
+        state.undo();
+        assert_eq!(state.machine.value(), 5);
+
+        // [0] -> [5] -> [*15]
+        state.redo();
+        assert_eq!(state.machine.value(), 15);
+    }
+
+    #[test]
     fn can_time_travel() {
         let mut state = TimeMachine::<State>::default();
         assert_eq!(state.machine.value(), State::default().value());
@@ -186,6 +236,6 @@ mod test {
         state.undo();
         state.undo();
         assert_eq!(state.machine.value(), 0);
-        assert_eq!(state.history().len(), 0);
+        assert_eq!(state.history().len(), 3);
     }
 }
