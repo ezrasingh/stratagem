@@ -6,8 +6,8 @@
      commits if your PR already received reviews or comments.
 
      Before submitting a Pull Request, please ensure you've done the following:
-     - 📖 Read the Geoprox Contributing Guide: https://github.com/ezrasingh/geoprox/blob/main/CONTRIBUTING.md
-     - 📖 Read the Geoprox Code of Conduct: https://github.com/ezrasingh/geoprox/blob/main/CODE_OF_CONDUCT.md
+     - 📖 Read the Stratagem Contributing Guide: https://github.com/ezrasingh/stratagem/blob/main/CONTRIBUTING.md
+     - 📖 Read the Stratagem Code of Conduct: https://github.com/ezrasingh/stratagem/blob/main/CODE_OF_CONDUCT.md
      - 👷‍♀️ Create small PRs. In most cases this will be possible.
      - ✅ Provide tests for your changes.
      - 📝 Use descriptive commit messages.
