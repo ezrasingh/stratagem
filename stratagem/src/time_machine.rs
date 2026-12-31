@@ -121,7 +121,7 @@ where
     ///
     /// The command is wrapped in a `Box` and stored in the history to keep track of it.
     fn execute(&mut self, mut cmd: impl Command<T> + 'static) {
-        cmd.execute(&mut self.machine); // Executes the command on the `machine`
+        cmd.execute(&mut self.machine); // Executes the command on the machine
         self.history.truncate(self.cursor); // Discard any commands beyond the current position
         self.history.push(Box::new(cmd)); // Adds the executed command to history
         self.cursor = self.history.len(); // Set cursor to latest command
@@ -141,61 +141,20 @@ where
 #[cfg(test)]
 mod test {
     use super::*;
-
-    #[derive(Default, Commander)]
-    struct State(i32);
-
-    impl State {
-        pub fn value(&self) -> i32 {
-            self.0
-        }
-    }
-
-    struct Translate(i32);
-
-    impl Command<State> for Translate {
-        fn execute(&mut self, ctx: &mut State) {
-            ctx.0 = ctx.value().saturating_add(self.0);
-        }
-
-        fn undo(&mut self, ctx: &mut State) {
-            ctx.0 = ctx.value().saturating_sub(self.0);
-        }
-    }
-
-    struct Scale(i32, Option<i32>);
-
-    impl From<i32> for Scale {
-        fn from(value: i32) -> Self {
-            Self(value, None)
-        }
-    }
-
-    impl Command<State> for Scale {
-        fn execute(&mut self, ctx: &mut State) {
-            self.1 = Some(ctx.value());
-            ctx.0 = ctx.value().saturating_mul(self.0);
-        }
-
-        fn undo(&mut self, ctx: &mut State) {
-            if let Some(prev_state) = self.1.take() {
-                ctx.0 = prev_state;
-            };
-        }
-    }
+    use crate::test_utils::{Add, Multiply, State};
 
     #[test]
     fn can_time_travel() {
         let mut state = TimeMachine::<State>::default();
         assert_eq!(state.machine.value(), State::default().value());
 
-        state.execute(Translate(5));
+        state.execute(Add::new(5));
         assert_eq!(state.machine.value(), 5);
 
-        state.execute(Translate(10));
+        state.execute(Add::new(10));
         assert_eq!(state.machine.value(), 15);
 
-        state.execute(Scale::from(0));
+        state.execute(Multiply::new(0));
         assert_eq!(state.machine.value(), 0);
 
         state.undo();
@@ -222,8 +181,8 @@ mod test {
         assert!(!state.can_redo());
 
         // Execute two commands
-        state.execute(Translate(5));
-        state.execute(Translate(10));
+        state.execute(Add::new(5));
+        state.execute(Add::new(10));
 
         assert_eq!(state.machine.value(), 15);
         assert_eq!(state.cursor(), 2);
@@ -267,8 +226,8 @@ mod test {
     fn can_redo_stateful_command() {
         let mut state = TimeMachine::<State>::default();
 
-        state.execute(Translate(10));
-        state.execute(Scale::from(2));
+        state.execute(Add::new(10));
+        state.execute(Multiply::new(2));
 
         assert_eq!(state.machine.value(), 20);
 
@@ -286,8 +245,8 @@ mod test {
     fn executing_after_undo_discards_redo_history() {
         let mut state = TimeMachine::<State>::default();
 
-        state.execute(Translate(5));
-        state.execute(Translate(10));
+        state.execute(Add::new(5));
+        state.execute(Add::new(10));
 
         assert_eq!(state.machine.value(), 15);
 
@@ -295,7 +254,7 @@ mod test {
         assert_eq!(state.machine.value(), 5);
 
         // New command replaces the undone command
-        state.execute(Translate(20));
+        state.execute(Add::new(20));
 
         assert_eq!(state.machine.value(), 25);
         assert_eq!(state.history().len(), 2);
@@ -310,9 +269,9 @@ mod test {
     fn executing_after_multiple_undos_discards_redo_history() {
         let mut state = TimeMachine::<State>::default();
 
-        state.execute(Translate(5));
-        state.execute(Translate(10));
-        state.execute(Translate(20));
+        state.execute(Add::new(5));
+        state.execute(Add::new(10));
+        state.execute(Add::new(20));
 
         assert_eq!(state.machine.value(), 35);
 
@@ -321,7 +280,7 @@ mod test {
 
         assert_eq!(state.machine.value(), 5);
 
-        state.execute(Translate(100));
+        state.execute(Add::new(100));
 
         assert_eq!(state.machine.value(), 105);
         assert_eq!(state.cursor(), 2);
@@ -333,8 +292,8 @@ mod test {
     fn executing_after_redo_preserves_history() {
         let mut state = TimeMachine::<State>::default();
 
-        state.execute(Translate(5));
-        state.execute(Translate(10));
+        state.execute(Add::new(5));
+        state.execute(Add::new(10));
 
         state.undo();
         state.redo();
@@ -342,7 +301,7 @@ mod test {
         assert_eq!(state.machine.value(), 15);
         assert_eq!(state.cursor(), 2);
 
-        state.execute(Translate(20));
+        state.execute(Add::new(20));
 
         assert_eq!(state.machine.value(), 35);
         assert_eq!(state.history().len(), 3);

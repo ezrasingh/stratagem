@@ -62,92 +62,41 @@ pub trait Commander<T = Self>: Sized {
 #[cfg(test)]
 mod test {
     use super::*;
-
-    #[derive(Default, Commander)]
-    struct State(i32);
-
-    impl State {
-        pub fn value(&self) -> i32 {
-            self.0
-        }
-    }
-
-    #[derive(Clone, Copy)]
-    struct Translate(i32);
-
-    impl Command<State> for Translate {
-        fn execute(&mut self, ctx: &mut State) {
-            ctx.0 = ctx.value().saturating_add(self.0);
-        }
-
-        fn undo(&mut self, ctx: &mut State) {
-            ctx.0 = ctx.value().saturating_sub(self.0);
-        }
-    }
-
-    #[derive(Clone, Copy)]
-    struct Scale(i32, Option<i32>);
-
-    impl From<i32> for Scale {
-        fn from(value: i32) -> Self {
-            Self(value, None)
-        }
-    }
-
-    impl Command<State> for Scale {
-        fn execute(&mut self, ctx: &mut State) {
-            self.1.replace(ctx.value());
-            ctx.0 = ctx.value().saturating_mul(self.0);
-        }
-
-        fn undo(&mut self, ctx: &mut State) {
-            if let Some(prev_state) = self.1.take() {
-                ctx.0 = prev_state;
-            };
-        }
-    }
+    use crate::test_utils::{Add, Multiply, State};
 
     #[test]
     fn can_execute() {
         let mut state: State = State::default();
         assert_eq!(state.value(), 0);
 
-        state.execute(Translate(7));
+        state.execute(Add::new(7));
         assert_eq!(state.value(), 7);
 
-        state.execute(Scale::from(2));
+        state.execute(Multiply::new(2));
         assert_eq!(state.value(), 14);
     }
 
     #[test]
     fn can_undo() {
-        let mut state: State = State(0);
+        let mut state = State(0);
+        let mut cmds = (Add::new(5), Add::new(10), Multiply::new(0));
 
-        let mut cmds = (Translate(5), Translate(10));
-
-        assert_eq!(state.value(), 0);
-
-        state.execute(cmds.0);
+        cmds.0.execute(&mut state);
         assert_eq!(state.value(), 5);
 
-        state.execute(cmds.1);
+        cmds.1.execute(&mut state);
         assert_eq!(state.value(), 15);
 
-        let mut scale = Scale(0, Some(state.value()));
-
-        state.execute(scale);
+        cmds.2.execute(&mut state);
         assert_eq!(state.value(), 0);
 
-        scale.undo(&mut state);
+        cmds.2.undo(&mut state);
         assert_eq!(state.value(), 15);
 
         cmds.1.undo(&mut state);
         assert_eq!(state.value(), 5);
 
         cmds.0.undo(&mut state);
-        assert_eq!(state.value(), 0);
-
-        state.undo();
         assert_eq!(state.value(), 0);
     }
 }

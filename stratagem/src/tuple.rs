@@ -58,52 +58,8 @@ impl_command_for_tuple!((A:0, B:1, C:2, D:3, E:4, F:5, G:6, H:7, I:8, J:9, K:10,
 
 #[cfg(test)]
 mod test {
+    use crate::test_utils::{Add, Multiply, State};
     use crate::Command;
-
-    #[derive(Default)]
-    struct State(i32);
-
-    struct Add(i32, Option<i32>);
-
-    impl Add {
-        fn new(value: i32) -> Self {
-            Self(value, None)
-        }
-    }
-
-    impl Command<State> for Add {
-        fn execute(&mut self, ctx: &mut State) {
-            self.1 = Some(ctx.0);
-            ctx.0 += self.0;
-        }
-
-        fn undo(&mut self, ctx: &mut State) {
-            if let Some(previous) = self.1.take() {
-                ctx.0 = previous;
-            }
-        }
-    }
-
-    struct Multiply(i32, Option<i32>);
-
-    impl Multiply {
-        fn new(value: i32) -> Self {
-            Self(value, None)
-        }
-    }
-
-    impl Command<State> for Multiply {
-        fn execute(&mut self, ctx: &mut State) {
-            self.1 = Some(ctx.0);
-            ctx.0 *= self.0;
-        }
-
-        fn undo(&mut self, ctx: &mut State) {
-            if let Some(previous) = self.1.take() {
-                ctx.0 = previous;
-            }
-        }
-    }
 
     #[test]
     fn can_execute_composite_command() {
