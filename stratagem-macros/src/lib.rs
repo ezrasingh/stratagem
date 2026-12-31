@@ -10,18 +10,27 @@ pub fn command_executor_derive(input: TokenStream) -> TokenStream {
     impl_command_executor(&ast)
 }
 
-// Function to generate the implementation
 fn impl_command_executor(ast: &DeriveInput) -> TokenStream {
-    // Get the name of the struct
     let name = &ast.ident;
-    let generics = &ast.generics;
+    let (impl_generics, ty_generics, where_clause) = ast.generics.split_for_impl();
 
     let gen = quote! {
-        impl #generics Commander for #name #generics {
+        impl #impl_generics Commander for #name #ty_generics #where_clause {
             fn execute(&mut self, mut cmd: impl Command<Self> + 'static) {
                 cmd.execute(self);
             }
+
+            fn try_execute<C>(
+                &mut self,
+                mut cmd: C,
+            ) -> Result<C::Output, C::ExecuteError>
+            where
+                C: TryCommand<Self> + 'static,
+            {
+                cmd.try_execute(self)
+            }
         }
     };
+
     gen.into()
 }
