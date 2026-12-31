@@ -36,6 +36,24 @@ pub trait Command<T: Sized> {
     fn undo(&mut self, ctx: &mut T);
 }
 
+/// A trait representing a command whose execution or undo may fail.
+pub trait TryCommand<T: Sized> {
+    /// The value returned after successful execution.
+    type Output;
+
+    /// The error returned when execution fails.
+    type ExecuteError;
+
+    /// The error returned when undo fails.
+    type UndoError;
+
+    /// Attempts to execute the command.
+    fn try_execute(&mut self, ctx: &mut T) -> Result<Self::Output, Self::ExecuteError>;
+
+    /// Attempts to undo the command.
+    fn try_undo(&mut self, ctx: &mut T) -> Result<(), Self::UndoError>;
+}
+
 /// A trait for types that can manage the execution and undoing of commands.
 ///
 /// Types that implement `Commander` are responsible for executing and potentially
@@ -50,7 +68,14 @@ pub trait Commander<T = Self>: Sized {
     /// # Parameters
     /// - `cmd`: The command to be executed. The `Command<T>` trait ensures that
     ///   the command can modify the context `T`.
-    fn execute(&mut self, cmd: impl Command<T> + 'static);
+    fn execute<C>(&mut self, cmd: C)
+    where
+        C: Command<T> + 'static;
+
+    /// Attempts to execute a fallible command.
+    fn try_execute<C>(&mut self, cmd: C) -> Result<C::Output, C::ExecuteError>
+    where
+        C: TryCommand<T> + 'static;
 
     /// Optionally undoes the effect of the previously executed command.
     ///
