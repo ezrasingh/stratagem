@@ -9,6 +9,9 @@ extern crate alloc;
 #[cfg(feature = "time-machine")]
 pub mod time_machine;
 
+#[cfg(test)]
+mod test_utils;
+
 /// A trait that represents a command that can be applied to a context.
 ///
 /// Commands are actions that can be executed on a context of type `T`.
